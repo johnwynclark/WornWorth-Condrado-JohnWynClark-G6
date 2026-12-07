@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.core.cache import cache
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -37,16 +38,35 @@ def register(request):
     return render(request, "accounts/register.html", {"form": form})
 
 
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 300
+
+
+def _login_key(request):
+    email = request.POST.get("username", "").strip().lower()[:150]
+    return f"login-fail:{request.META.get('REMOTE_ADDR', '?')}:{email}"
+
+
 class WornWorthLoginView(LoginView):
     authentication_form = LoginForm
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
 
+    def post(self, request, *args, **kwargs):
+        # Slow down password guessing: 5 failures per email+IP locks login for 5 minutes.
+        if cache.get(_login_key(request), 0) >= LOGIN_MAX_FAILURES:
+            messages.error(request, "Too many failed attempts. Wait 5 minutes and try again.")
+            return self.render_to_response(self.get_context_data(form=self.authentication_form(request=request)))
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
+        cache.delete(_login_key(self.request))
         messages.success(self.request, f"Welcome back, {form.get_user().full_name.split()[0]}.")
         return super().form_valid(form)
 
     def form_invalid(self, form):
+        key = _login_key(self.request)
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_LOCK_SECONDS)
         messages.error(self.request, "Login failed. See the message below.")
         return super().form_invalid(form)
 

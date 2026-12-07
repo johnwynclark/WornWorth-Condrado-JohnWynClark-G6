@@ -108,6 +108,14 @@ def listing_create(request):
     return render(request, "listings/form.html", {"form": form, "listing": None})
 
 
+def _removed_response(request, listing):
+    """Listings removed by an admin are frozen: sellers can't edit, delete or re-photo them."""
+    if listing.listing_status == Status.REMOVED:
+        messages.error(request, "An administrator removed this listing, so it can't be changed.")
+        return redirect("listings:my_listings")
+    return None
+
+
 def _own_listing(request, pk):
     return get_object_or_404(Listing, pk=pk, seller=request.user)  # BR-08
 
@@ -150,6 +158,8 @@ def listing_status(request, pk):
         listing.listing_status = Status.INACTIVE
         listing.save(update_fields=["listing_status", "updated_at"])
         messages.success(request, "Listing deactivated. Buyers can no longer see or buy it.")  # BR-12
+    else:
+        messages.error(request, "Unknown action.")
     return _next_or(request, "listings:my_listings")
 
 
@@ -157,6 +167,9 @@ def listing_status(request, pk):
 @role_required(User.Role.SELLER)
 def listing_delete(request, pk):
     listing = _own_listing(request, pk)
+    blocked = _removed_response(request, listing)
+    if blocked:
+        return blocked
     if listing.order_items.exists():
         # BR-30: keep order history; deactivate instead of deleting
         listing.listing_status = Status.INACTIVE
@@ -174,6 +187,9 @@ def listing_delete(request, pk):
 @role_required(User.Role.SELLER)
 def image_add(request, pk):
     listing = _own_listing(request, pk)
+    blocked = _removed_response(request, listing)
+    if blocked:
+        return blocked
     form = ListingImageForm(request.POST, request.FILES)
     if listing.images.count() >= MAX_IMAGES:
         messages.error(request, f"A listing can have at most {MAX_IMAGES} photos.")
@@ -197,6 +213,9 @@ def _own_image(request, image_pk):
 def image_delete(request, image_pk):
     image = _own_image(request, image_pk)
     listing = image.listing
+    blocked = _removed_response(request, listing)
+    if blocked:
+        return blocked
     remaining = listing.images.exclude(pk=image.pk)
     if listing.listing_status == Status.ACTIVE and not remaining.exists():
         messages.error(request, "A live listing needs at least one photo. Add another first or deactivate the listing.")
@@ -216,6 +235,9 @@ def image_delete(request, image_pk):
 @role_required(User.Role.SELLER)
 def image_primary(request, image_pk):
     image = _own_image(request, image_pk)
+    blocked = _removed_response(request, image.listing)
+    if blocked:
+        return blocked
     with transaction.atomic():
         image.listing.images.update(is_primary=False)
         image.is_primary = True
@@ -231,7 +253,7 @@ def admin_listings(request):
     current = request.GET.get("status", "")
     if current in Status.values:
         qs = qs.filter(listing_status=current)
-    q = request.GET.get("q", "").strip()
+    q = request.GET.get("q", "").strip()[:100]
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(seller__email__icontains=q) | Q(seller__full_name__icontains=q))
     page = Paginator(qs, 15).get_page(request.GET.get("page"))

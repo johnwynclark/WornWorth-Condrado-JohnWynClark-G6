@@ -43,8 +43,13 @@ class OrderTests(TestCase):
                                               price="650.00", size="L", condition="GOOD", quantity=3, listing_status="ACTIVE")
         ListingImage.objects.create(listing=self.listing, uploaded_by=self.seller, image=png(), is_primary=True)
 
-    def checkout(self, qty=2, **extra):
-        data = {"quantity": qty, **ADDRESS, **extra}
+    def token(self):
+        """Open the checkout page like a browser would and read its one-time token."""
+        resp = self.client.get(reverse("orders:checkout", args=[self.listing.pk]))
+        return resp.context["submit_token"] if resp.context else ""
+
+    def checkout(self, qty=2, token=None, **extra):
+        data = {"quantity": qty, "submit_token": self.token() if token is None else token, **ADDRESS, **extra}
         return self.client.post(reverse("orders:checkout", args=[self.listing.pk]), data)
 
     def login(self, email):
@@ -59,7 +64,8 @@ class OrderTests(TestCase):
         self.assertEqual(order.buyer, self.buyer)
         self.assertEqual(item.unit_price, Decimal("650.00"))
         self.assertEqual(order.subtotal, Decimal("1300.00"))
-        self.assertEqual(order.total_amount, Decimal("1300.00") + Decimal("50.00"))  # BR-17
+        self.assertEqual(order.delivery_fee, Decimal("60.00"))  # Cebu: 50 + 10 for the extra item
+        self.assertEqual(order.total_amount, Decimal("1360.00"))  # BR-17
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.quantity, 1)
         self.assertEqual(Address.objects.filter(user=self.buyer).count(), 1)
@@ -89,7 +95,7 @@ class OrderTests(TestCase):
 
     def test_missing_address_is_rejected(self):
         self.login("b@x.com")
-        resp = self.client.post(reverse("orders:checkout", args=[self.listing.pk]), {"quantity": 1})
+        resp = self.client.post(reverse("orders:checkout", args=[self.listing.pk]), {"quantity": 1, "submit_token": self.token()})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(Order.objects.count(), 0)  # BR-05
 
@@ -141,3 +147,49 @@ class OrderTests(TestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.listing_status, "INACTIVE")  # BR-30
         self.assertEqual(Order.objects.count(), 1)
+
+    def test_far_province_pays_higher_delivery_fee(self):
+        self.login("b@x.com")
+        self.checkout(1, province="Metro Manila")
+        self.assertEqual(Order.objects.get().delivery_fee, Decimal("100.00"))
+
+    def test_duplicate_submission_creates_one_order(self):
+        self.login("b@x.com")
+        token = self.token()
+        first = self.checkout(1, token=token)
+        second = self.checkout(1, token=token)  # same form submitted again (double click / refresh)
+        self.assertEqual(first.status_code, 302)
+        self.assertRedirects(second, reverse("orders:list"), fetch_redirect_response=False)
+        self.assertEqual(Order.objects.count(), 1)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.quantity, 2)
+
+    def test_checkout_rejects_wrong_token(self):
+        self.login("b@x.com")
+        self.token()
+        self.checkout(1, token="forged")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_order_pages_require_login(self):
+        for url in (reverse("orders:list"), reverse("orders:detail", args=[1]), reverse("orders:checkout", args=[self.listing.pk])):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 302)
+            self.assertIn(reverse("accounts:login"), resp.url)
+
+    def test_order_actions_reject_get(self):
+        self.login("b@x.com")
+        self.checkout(1)
+        order = Order.objects.get()
+        for name in ("cancel", "advance", "received"):
+            self.assertEqual(self.client.get(reverse(f"orders:{name}", args=[order.pk])).status_code, 405)
+        order.refresh_from_db()
+        self.assertEqual(order.order_status, "PENDING")
+
+    def test_cannot_cancel_other_buyers_order(self):
+        self.login("b@x.com")
+        self.checkout(1)
+        order = Order.objects.get()
+        self.login("b2@x.com")
+        self.assertEqual(self.client.post(reverse("orders:cancel", args=[order.pk])).status_code, 404)
+        order.refresh_from_db()
+        self.assertEqual(order.order_status, "PENDING")

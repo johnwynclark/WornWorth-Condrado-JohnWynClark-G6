@@ -4,6 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from .models import User
+from .validators import validate_image_format
 
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 
@@ -81,13 +82,17 @@ class LoginForm(AuthenticationForm):
 
 
 class ProfileForm(forms.ModelForm):
-    profile_photo = forms.ImageField(label="Profile photo", required=False, widget=forms.FileInput(attrs={"accept": "image/*"}))
+    profile_photo = forms.ImageField(label="Profile photo", required=False, validators=[validate_image_format], widget=forms.FileInput(attrs={"accept": "image/*"}))
     remove_photo = forms.BooleanField(label="Remove current photo", required=False)
 
     class Meta:
         model = User
         fields = ("full_name", "email", "phone", "profile_photo")
         labels = {"full_name": "Full name", "phone": "Contact number"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._old_photo = self.instance.profile_photo.name if self.instance.profile_photo else None
 
     def clean_full_name(self):
         name = " ".join(self.cleaned_data["full_name"].split())
@@ -115,6 +120,9 @@ class ProfileForm(forms.ModelForm):
             user.profile_photo = None
         if commit:
             user.save()
+            replaced = "profile_photo" in self.files and self._old_photo and self._old_photo != user.profile_photo.name
+            if replaced:  # don't leave the old photo orphaned in storage
+                user.profile_photo.storage.delete(self._old_photo)
         return user
 
 

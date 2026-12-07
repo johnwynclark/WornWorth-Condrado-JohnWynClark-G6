@@ -40,5 +40,13 @@
 <main class="wrap">{% block content %}{% endblock %}</main>
 
 <footer class="site-footer wrap">WornWorth: secondhand clothing, second life. CSIT327 Information Management II.</footer>
+<script>
+  // Stop double submissions: forms marked data-once disable their buttons after the first submit.
+  document.addEventListener("submit", function (e) {
+    if (e.target.hasAttribute("data-once") && !e.defaultPrevented) {
+      setTimeout(function () { e.target.querySelectorAll("button[type=submit]").forEach(function (b) { b.disabled = true; }); }, 0);
+    }
+  });
+</script>
 </body>
 </html>

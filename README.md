@@ -17,6 +17,15 @@ Business rules enforced (SDD numbering): BR-05 delivery info required, BR-06 one
 
 **Not in this phase:** shopping cart, online payments, delivery tracking numbers, reviews.
 
+### Hardening (Project Development 3)
+No new features; the existing ones were made harder to break:
+- **Errors:** custom 404, 403 and 500 pages (no debug pages when `DJANGO_DEBUG` is off); unknown or non-numeric IDs return 404.
+- **Access:** login and role checks inside every view; users reach only their own orders, listings and profile; destructive actions are POST-only with CSRF tokens and confirmation prompts; sellers can't touch listings an admin removed.
+- **Validation:** server-side checks on every form, price/quantity limits, real image-format checks (JPEG/PNG/WEBP, 3 MB), delivery fee by province.
+- **Integrity:** database constraints (positive price and stock, order total = subtotal + fee, one main photo per listing), transactions with row locks, one-time checkout token against double submission.
+- **Security:** `DEBUG` and secrets only from `.env` (DEBUG defaults to off), login lockout after 5 failed attempts, no-cache headers for logged-in pages, demo seeding disabled when DEBUG is off.
+- **Photos** can be stored in Supabase Storage (see below) instead of the local `media/` folder.
+
 Data model (follows the SDD ERD): `users` → `listings` → `listing_images`; `categories` → `listings`; `users` → `addresses`; `users` → `orders` → `order_items` → `listings`.
 
 ## Setup
@@ -31,7 +40,23 @@ python manage.py runserver
 ```
 - **Local PostgreSQL:** run `createdb wornworth`, then fill the `DB_*` values in `.env`.
 - **Supabase:** copy the connection string from Project Settings → Database into `DATABASE_URL` in `.env` (keep `?sslmode=require`).
-- **Tests:** `python manage.py test`
+- **Photos in Supabase Storage (optional):** in Supabase open Storage → create a **public** bucket (e.g. `wornworth-media`) → Storage settings → S3 connection → create access keys. Put the `SUPABASE_*` values from `.env.example` in `.env`. Leave them blank to keep photos in `media/`.
+
+## Running the tests
+```bash
+python manage.py test                 # whole suite
+python manage.py test orders          # one app
+python manage.py test orders.tests.OrderTests.test_duplicate_submission_creates_one_order   # one test
+```
+Django creates a temporary `test_...` database. Supabase may refuse that, so for tests you can point at a local PostgreSQL by adding to `.env`:
+```
+TEST_DATABASE_URL=postgresql://postgres:<password>@127.0.0.1:5432/postgres
+```
+(`python manage.py test` uses it automatically; normal runs still use `DATABASE_URL`.) Tests use temporary media folders and never write to Supabase Storage.
+
+After pulling PD3, run `pip install -r requirements.txt`, then `python manage.py makemigrations` and `python manage.py migrate` to add the new database constraints.
+
+To see the custom 404/500 pages locally, set `DJANGO_DEBUG=False` in `.env` and restart.
 
 ## Test accounts (created by `seed_demo`, password `WornWorth#2026`)
 | Role | Email |

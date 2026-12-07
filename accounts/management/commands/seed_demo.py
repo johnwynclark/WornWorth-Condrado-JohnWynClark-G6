@@ -1,4 +1,5 @@
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 
 from accounts.models import User
 from listings.models import Category
@@ -23,7 +24,12 @@ CATEGORIES = [
 class Command(BaseCommand):
     help = "Create demo test accounts and clothing categories (safe to run more than once)."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--force", action="store_true", help="Allow seeding even when DEBUG is off.")
+
     def handle(self, *args, **options):
+        if not settings.DEBUG and not options["force"]:
+            raise CommandError("Demo accounts use a known password. Set DJANGO_DEBUG=True or pass --force.")
         for name, desc in CATEGORIES:
             Category.objects.get_or_create(category_name=name, defaults={"description": desc})
         for email, full_name, role in ACCOUNTS:

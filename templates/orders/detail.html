@@ -34,9 +34,9 @@
     <p><b>{{ order.address.recipient_name }}</b><br>{{ order.address.address_line }}<br>{{ order.address.city }}, {{ order.address.province }} {{ order.address.postal_code }}<br>{{ order.address.phone }}</p>
     {% if not is_buyer %}<p class="muted">Buyer: {{ order.buyer.full_name }} ({{ order.buyer.email }})</p>{% endif %}
     {% if can_advance or can_cancel or can_receive %}<hr><div class="actions">
-      {% if can_advance %}<form method="post" action="{% url 'orders:advance' order.pk %}">{% csrf_token %}<button class="btn" type="submit">{{ order.seller_next.1 }}</button></form>{% endif %}
-      {% if can_receive %}<form method="post" action="{% url 'orders:received' order.pk %}">{% csrf_token %}<button class="btn" type="submit">I received this order</button></form>{% endif %}
-      {% if can_cancel %}<form method="post" action="{% url 'orders:cancel' order.pk %}" onsubmit="return confirm('Cancel this order?')">{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel order</button></form>{% endif %}
+      {% if can_advance %}<form method="post" action="{% url 'orders:advance' order.pk %}" data-once>{% csrf_token %}<button class="btn" type="submit">{{ order.seller_next.1 }}</button></form>{% endif %}
+      {% if can_receive %}<form method="post" action="{% url 'orders:received' order.pk %}" data-once>{% csrf_token %}<button class="btn" type="submit">I received this order</button></form>{% endif %}
+      {% if can_cancel %}<form method="post" action="{% url 'orders:cancel' order.pk %}" onsubmit="return confirm('Cancel this order?')" data-once>{% csrf_token %}<button class="btn btn-danger" type="submit">Cancel order</button></form>{% endif %}
     </div>{% endif %}
   </section>
 </div>

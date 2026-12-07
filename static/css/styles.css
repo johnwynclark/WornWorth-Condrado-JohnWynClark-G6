@@ -130,3 +130,4 @@ table.rows{min-width:520px} .row-actions{white-space:nowrap} .row-actions>*{marg
 .totals{margin:1rem 0 0}
 @media (max-width:760px){.detail,.two-col{grid-template-columns:1fr}}
 @media (max-width:760px){.hero{grid-template-columns:1fr}.tags{min-height:300px}.profile{flex-direction:column;align-items:flex-start}.details{grid-template-columns:1fr;gap:.1rem}.details dd{margin-bottom:.6rem}}
+.code{font:700 3rem var(--head);color:var(--denim);margin:0}

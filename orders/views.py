@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -40,6 +42,16 @@ def checkout(request, listing_pk):
     if not listing.is_available or listing.seller_id == request.user.pk:
         messages.error(request, "That item isn't available to buy.")
         return redirect("listings:browse")
+
+    # One-time token: a double click or a re-sent form can't place the order twice.
+    token_key = f"checkout_token_{listing.pk}"
+    if request.method == "POST":
+        expected = request.session.get(token_key)
+        if not expected or request.POST.get("submit_token") != expected:
+            messages.error(request, "That checkout form expired or was already submitted. Check My orders before trying again.")
+            return redirect("orders:list")
+    token = request.session.setdefault(token_key, uuid.uuid4().hex)
+
     last_address = Address.objects.filter(user=request.user).order_by("-pk").first()
     form = CheckoutForm(
         request.POST or None, user=request.user, listing=listing,
@@ -53,10 +65,14 @@ def checkout(request, listing_pk):
             except services.OrderError as exc:
                 messages.error(request, str(exc))
                 return redirect("listings:detail", pk=listing.pk)
+            request.session.pop(token_key, None)
             messages.success(request, f"Order {order.order_reference} placed. The seller will confirm it soon.")
             return redirect("orders:detail", pk=order.pk)
         messages.error(request, "Your order wasn't placed. Fix the highlighted fields.")
-    return render(request, "orders/checkout.html", {"form": form, "listing": listing, "delivery_fee": settings.DELIVERY_FEE})
+    return render(request, "orders/checkout.html", {
+        "form": form, "listing": listing, "submit_token": token,
+        "fee_local": settings.DELIVERY_FEE_LOCAL, "fee_far": settings.DELIVERY_FEE_FAR, "fee_extra": settings.DELIVERY_FEE_PER_EXTRA_ITEM,
+    })
 
 
 @login_required

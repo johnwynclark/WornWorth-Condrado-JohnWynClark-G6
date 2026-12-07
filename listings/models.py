@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 
@@ -38,10 +38,10 @@ class Listing(models.Model):
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="listings")
     title = models.CharField(max_length=150)
     description = models.TextField()
-    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("1000000.00"))])
     size = models.CharField(max_length=30)
     condition = models.CharField(max_length=15, choices=Condition.choices)
-    quantity = models.PositiveIntegerField(default=1)  # never negative (BR-10)
+    quantity = models.PositiveIntegerField(default=1, validators=[MaxValueValidator(999)])  # never negative (BR-10)
     listing_status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -78,6 +78,10 @@ class ListingImage(models.Model):
     class Meta:
         db_table = "listing_images"
         ordering = ["-is_primary", "uploaded_at"]
+        constraints = [
+            # at most one main photo per listing
+            models.UniqueConstraint(fields=["listing"], condition=Q(is_primary=True), name="one_primary_image_per_listing"),
+        ]
 
     def __str__(self):
         return f"Image {self.pk} of listing {self.listing_id}"

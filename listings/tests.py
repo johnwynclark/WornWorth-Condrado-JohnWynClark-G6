@@ -127,3 +127,34 @@ class ListingTests(TestCase):
         self.client.post(reverse("listings:admin_remove", args=[listing.pk]))
         listing.refresh_from_db()
         self.assertEqual(listing.listing_status, "ACTIVE")
+
+    def test_price_and_quantity_limits(self):
+        self.client.login(username="s@x.com", password=PW)
+        self.client.post(reverse("listings:create"), self.data(action="draft", price="99999999.00"))
+        self.client.post(reverse("listings:create"), self.data(action="draft", quantity="5000"))
+        self.client.post(reverse("listings:create"), self.data(action="draft", quantity="-1"))
+        self.assertEqual(Listing.objects.count(), 0)
+
+    def test_removed_listing_is_frozen_for_seller(self):
+        listing = self.make_listing(status="REMOVED")
+        self.client.login(username="s@x.com", password=PW)
+        self.client.post(reverse("listings:edit", args=[listing.pk]), self.data(title="Sneaky edit"))
+        self.client.post(reverse("listings:status", args=[listing.pk]), {"target": "ACTIVE"})
+        self.client.post(reverse("listings:delete", args=[listing.pk]))
+        listing.refresh_from_db()
+        self.assertEqual((listing.title, listing.listing_status), ("Denim jacket", "REMOVED"))
+
+    def test_seller_cannot_change_others_photos(self):
+        listing = self.make_listing(seller=self.other)
+        image = listing.images.get()
+        self.client.login(username="s@x.com", password=PW)
+        self.assertEqual(self.client.post(reverse("listings:image_delete", args=[image.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("listings:image_primary", args=[image.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("listings:image_add", args=[listing.pk]), {"image": png()}).status_code, 404)
+        self.assertEqual(listing.images.count(), 1)
+
+    def test_live_listing_keeps_its_last_photo(self):
+        listing = self.make_listing()
+        self.client.login(username="s@x.com", password=PW)
+        self.client.post(reverse("listings:image_delete", args=[listing.images.get().pk]))
+        self.assertEqual(listing.images.count(), 1)  # BR-07

@@ -1,6 +1,8 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
+from accounts.validators import validate_image_format
+
 from .models import Category, Listing
 
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -47,11 +49,11 @@ class ListingForm(forms.ModelForm):
 
 
 class ListingCreateForm(ListingForm):
-    image = forms.ImageField(label="Main photo", required=False, validators=[validate_image_size], widget=forms.FileInput(attrs={"accept": "image/*"}))
+    image = forms.ImageField(label="Main photo", required=False, validators=[validate_image_size, validate_image_format], widget=forms.FileInput(attrs={"accept": "image/*"}))
 
 
 class ListingImageForm(forms.Form):
-    image = forms.ImageField(label="Add a photo", validators=[validate_image_size], widget=forms.FileInput(attrs={"accept": "image/*"}))
+    image = forms.ImageField(label="Add a photo", validators=[validate_image_size, validate_image_format], widget=forms.FileInput(attrs={"accept": "image/*"}))
 
 
 class ListingFilterForm(forms.Form):

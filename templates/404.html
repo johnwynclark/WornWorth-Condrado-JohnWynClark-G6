@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Page not found · WornWorth{% endblock %}
+{% block content %}
+<section class="panel empty">
+  <p class="code">404</p>
+  <h1>We couldn't find that page</h1>
+  <p>The link may be old, mistyped, or the item may have been removed. Nothing was changed.</p>
+  <p class="actions" style="justify-content:center"><a class="btn" href="{% url 'accounts:home' %}">Go to home</a>{% if user.is_authenticated %} <a class="btn btn-ghost" href="{% url 'accounts:dashboard' %}">My dashboard</a>{% endif %}</p>
+</section>
+{% endblock %}

@@ -3,7 +3,7 @@ import secrets
 from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 
@@ -69,6 +69,10 @@ class Order(models.Model):
     class Meta:
         db_table = "orders"
         ordering = ["-ordered_at"]
+        constraints = [
+            # BR-17: the stored total must equal subtotal + delivery fee
+            models.CheckConstraint(condition=Q(total_amount=F("subtotal") + F("delivery_fee")), name="order_total_matches_parts"),
+        ]
 
     def __str__(self):
         return self.order_reference

@@ -4,8 +4,9 @@
 <h1>Checkout</h1>
 <div class="two-col">
   <section class="panel">
-    <form method="post" novalidate>
+    <form method="post" novalidate data-once>
       {% csrf_token %}
+      <input type="hidden" name="submit_token" value="{{ submit_token }}">
       {% include "_field.html" with field=form.quantity %}
       <h2>Delivery address</h2>
       {% include "_field.html" with field=form.address %}
@@ -29,9 +30,9 @@
     <dl class="details">
       <dt>Price each</dt><dd>₱{{ listing.price|floatformat:"2g" }}</dd>
       <dt>In stock</dt><dd>{{ listing.quantity }}</dd>
-      <dt>Delivery fee</dt><dd>₱{{ delivery_fee|floatformat:"2g" }}</dd>
+      <dt>Delivery</dt><dd>₱{{ fee_local|floatformat:"2g" }} in Cebu, Bohol, Negros Oriental or Siquijor; ₱{{ fee_far|floatformat:"2g" }} elsewhere; +₱{{ fee_extra|floatformat:"2g" }} per extra item</dd>
     </dl>
-    <p class="hint">Your total is the price times quantity, plus the delivery fee. It's shown on your order after you place it.</p>
+    <p class="hint">Your total is the price times quantity, plus the delivery fee for your province. It's shown on your order after you place it.</p>
   </aside>
 </div>
 {% endblock %}
